@@ -67,7 +67,7 @@ class BlacksburgTests(unittest.TestCase):
         conflicts = [r for r in self.batch if 'Date conflict:' in r.get('notes', '')]
         self.assertTrue(conflicts)
         for row in conflicts:
-            self.assertEqual(row['availability']['status'], 'contact_for_availability')
+            self.assertIn(row['availability']['status'], {'contact_for_availability', 'closed'})  # closed: taken down since
             self.assertIsNone(row['availability']['available_from'])
             self.assertIsNone(row['lease_start'])
         future = [r for r in self.batch if r.get('lease_start')]

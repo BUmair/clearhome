@@ -57,7 +57,22 @@ def _page_text(url):
     with urllib.request.urlopen(req, timeout=20) as resp:
         parser = _Text()
         parser.feed(resp.read(2_000_000).decode("utf-8", errors="replace"))
-    return re.sub(r"\s+", " ", " ".join(parser.parts))[:MAX_PAGE_CHARS]
+    return re.sub(r"\s+", " ", " ".join(parser.parts))
+
+
+def _excerpt(text, listing):
+    """The part of the page Gemma reads, and whether it is the whole page. A long directory page (Fairfax County's runs
+    past 25,000 characters) is cut around the listing's name, so a property far down the page isn't judged missing."""
+    if len(text) <= MAX_PAGE_CHARS:
+        return text, True
+    lower = text.lower()
+    for name in (listing.get("community"), listing.get("name")):
+        name = re.sub(r"^the\s+", "", (name or "").strip().lower())
+        at = lower.find(name) if len(name) >= 3 else -1
+        if at >= 0:
+            start = max(0, at - MAX_PAGE_CHARS // 3)
+            return text[start:start + MAX_PAGE_CHARS], False
+    return text[:MAX_PAGE_CHARS], False
 
 
 def _judge(listing, text):
@@ -120,10 +135,12 @@ def check(force=False, limit=None):
         try:
             if url not in pages:  # floor plans often share one page
                 pages[url] = _page_text(url)
-            text = pages[url]
+            text, whole = _excerpt(pages[url], row)
             if results:
                 time.sleep(GEMMA_GAP_SECONDS)
             verdict, evidence = _judge(row, text)
+            if verdict == "not_listed" and not whole:
+                verdict = "unclear"  # Gemma only saw part of a long page; not enough to take a listing down
         except urllib.error.HTTPError as e:
             if e.code in (404, 410):
                 verdict, evidence = "page_gone", f"Provider page returned HTTP {e.code}."
