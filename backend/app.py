@@ -4,6 +4,7 @@ Run:  python backend/app.py      then open http://localhost:8000 (about page) or
 Set INCLUDE_UNVERIFIED=1 to also use placeholder entries while testing.
 """
 import gzip
+import hmac
 import json
 import os
 import math
@@ -35,6 +36,21 @@ FRONTEND = os.path.join(os.path.dirname(__file__), "..", "frontend")
 READ_ONLY = os.environ.get("CLEARHOME_READ_ONLY") == "1"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024  # requests are small JSON; no uploads
+
+
+# Optional shared password for a private demo copy: set SITE_PASSWORD and every page and API asks for it
+# (any user name works). Leave it unset and nothing changes.
+SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
+
+
+@app.before_request
+def require_password():
+    if not SITE_PASSWORD:
+        return None
+    auth = request.authorization
+    if auth and hmac.compare_digest((auth.password or "").encode(), SITE_PASSWORD.encode()):
+        return None
+    return Response("Password needed.", 401, {"WWW-Authenticate": 'Basic realm="Clear Home"'})
 
 
 # Every response: no framing by other sites (clickjacking), no MIME sniffing, HTTPS only, and no plugins or <base> tricks.
